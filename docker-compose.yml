@@ -1,0 +1,101 @@
+services:
+  # ----------------------------------------
+  # Core Infrastructure
+  # ----------------------------------------
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres_db
+    env_file:
+      - .env
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db-init:/docker-entrypoint-initdb.d
+    networks:
+      - library_net
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: rabbitmq_queue
+    env_file:
+      - .env
+    ports:
+      - "5672:5672"   
+      - "15672:15672" 
+    networks:
+      - library_net
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # API Gateway (The Front Door)
+  # ----------------------------------------
+  api-gateway:
+    build: ./api-gateway
+    container_name: api_gateway
+    ports:
+      - "80:80"     
+      - "443:443"   
+    depends_on:
+      - auth-service
+      - catalog-service
+      - borrow-service
+    networks:
+      - library_net
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # Microservices (Hidden inside network)
+  # ----------------------------------------
+  auth-service:
+    build: ./auth-service
+    container_name: auth_service
+    env_file:
+      - .env
+    depends_on:
+      - postgres
+    networks:
+      - library_net
+    restart: unless-stopped
+
+  catalog-service:
+    build: ./catalog-service
+    container_name: catalog_service
+    env_file:
+      - .env
+    depends_on:
+      - postgres
+    networks:
+      - library_net
+    restart: unless-stopped
+
+  borrow-service:
+    build: ./borrow-service
+    container_name: borrow_service
+    env_file:
+      - .env
+    depends_on:
+      - postgres
+      - rabbitmq
+    networks:
+      - library_net
+    restart: unless-stopped
+
+  worker-service:
+    build: ./worker-service
+    container_name: worker_service
+    env_file:
+      - .env
+    depends_on:
+      - rabbitmq
+    networks:
+      - library_net
+    restart: unless-stopped
+
+networks:
+  library_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
